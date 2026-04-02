@@ -37,3 +37,20 @@ export interface SidebarItem {
   children?: SidebarItem[];
   isActive?: boolean;
 }
+
+export type PaymentMethodCategory = 'wallet' | 'card' | 'bank' | 'other';
+
+export interface PaymentMethod {
+  id: string;
+  name: string;
+  icon?: React.ReactNode;
+  enabled: boolean;
+  type: PaymentMethodCategory;
+}
+
+export interface RegionConfig {
+  countryCode: string;
+  countryName: string;
+  currency: string;
+  paymentMethods: string[];
+}

@@ -5,9 +5,10 @@ import Header from './components/Header';
 import ProductManagement from './components/ProductManagement';
 import CreateProduct from './components/CreateProduct';
 import InventoryList from './components/InventoryList';
+import CashierConfig from './components/CashierConfig';
 import { Product } from './types';
 
-export type ViewType = 'list' | 'create' | 'inventory' | 'edit';
+export type ViewType = 'list' | 'create' | 'inventory' | 'edit' | 'cashier';
 
 const App: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -31,8 +32,8 @@ const App: React.FC = () => {
       {/* Sidebar */}
       <Sidebar 
         collapsed={collapsed} 
-        activeView={view === 'edit' ? 'create' : view} 
-        onNavigate={(newView) => setView(newView)} 
+        activeView={view === 'edit' ? 'create' : view}
+        onNavigate={(newView) => setView(newView)}
       />
       
       {/* Main Content */}
@@ -56,6 +57,7 @@ const App: React.FC = () => {
           {view === 'inventory' && (
             <InventoryList />
           )}
+          {view === 'cashier' && <CashierConfig />}
         </main>
       </div>
     </div>
