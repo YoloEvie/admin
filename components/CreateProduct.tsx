@@ -1,6 +1,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Plus, ChevronLeft, Filter, X, Calendar } from 'lucide-react';
+import { ChevronDown, Plus, ChevronLeft, Filter, X, Calendar, GripVertical } from 'lucide-react';
 import VariantModal from './VariantModal';
 import BatchEditModal from './BatchEditModal';
 import CustomizationRegionEditor, { type CustomizationRegionEditorHandle } from './CustomizationRegionEditor';
@@ -26,9 +26,51 @@ interface CreateProductProps {
   productType?: string;
 }
 
+export interface VariantValueEntry {
+  id: string;
+  label: string;
+}
+
 export interface VariantDefinition {
   name: string;
-  values: string[];
+  values: VariantValueEntry[];
+}
+
+export function newVariantValueId() {
+  return `vv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** 将历史 string[] 或完整条目统一为 VariantValueEntry[] */
+export function normalizeVariantDefinition(def: {
+  name: string;
+  values: unknown[];
+}): VariantDefinition {
+  if (def.values.length === 0) {
+    return {
+      name: def.name,
+      values: [],
+    };
+  }
+
+  const isLegacyStrings = typeof def.values[0] === 'string';
+
+  if (isLegacyStrings) {
+    return {
+      name: def.name,
+      values: (def.values as string[]).map((label) => ({
+        id: newVariantValueId(),
+        label,
+      })),
+    };
+  }
+
+  return {
+    name: def.name,
+    values: (def.values as VariantValueEntry[]).map((v) => ({
+      id: v.id || newVariantValueId(),
+      label: v.label,
+    })),
+  };
 }
 
 export type { AppSettings };
@@ -36,38 +78,51 @@ export type { AppSettings };
 interface VariantRow {
   id: string;
   values: Record<string, string>; // e.g. { "颜色": "黑色", "尺寸": "大" }
+  /** 售价（美元 $） */
   price: string;
   cost: string;
   weight: string;
-  stock: string;
   sku: string;
+  erpCode: string;
   image?: string;
   note?: string;
   appSettings?: AppSettings;
 }
 
+type VariantRowTextField = 'price' | 'cost' | 'weight' | 'sku' | 'erpCode' | 'image' | 'note';
+type RequiredRowError = { price?: boolean };
+
+/** 商品详情：多行文本 / 图片 */
+interface ProductDetailBlock {
+  id: string;
+  kind: 'multi' | 'image';
+  label: string;
+  value: string;
+}
+
 const cartesianProduct = (definitions: VariantDefinition[]) => {
   if (definitions.length === 0) return [];
-  
+
   let result: Record<string, string>[] = [{}];
-  
-  definitions.forEach(def => {
+
+  definitions.forEach((def) => {
     const temp: Record<string, string>[] = [];
-    result.forEach(row => {
-      def.values.forEach(val => {
-        temp.push({ ...row, [def.name]: val });
+    result.forEach((row) => {
+      def.values.forEach((entry) => {
+        temp.push({ ...row, [def.name]: entry.label });
       });
     });
     result = temp;
   });
-  
+
   return result;
 };
 
 const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, productType = '实物商品' }) => {
   const isDerivative = productType === '二创商品';
   const isEdit = !!initialData;
-  const [productName, setProductName] = useState(initialData?.name || '');
+  const [productName, setProductName] = useState(() => initialData?.name ?? '');
+  const [categoryLabel, setCategoryLabel] = useState(() => initialData?.category ?? '');
 
   const [creationTool, setCreationTool] = useState<'same' | 'different'>('same');
   const [derivativeAppType, setDerivativeAppType] = useState<'link' | 'package'>('link');
@@ -95,20 +150,57 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
   const [needNotes, setNeedNotes] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const initialDefinitions: VariantDefinition[] = isEdit ? [
-    { name: '颜色', values: ['黑色', '白色'] },
-    { name: '尺寸', values: ['S', 'M', 'L'] }
-  ] : [];
+  const initialDefinitions: VariantDefinition[] = isEdit
+    ? [
+        normalizeVariantDefinition({ name: '颜色', values: ['黑色', '白色'] }),
+        normalizeVariantDefinition({ name: '尺寸', values: ['S', 'M', 'L'] }),
+      ]
+    : [];
 
   const [variantDefinitions, setVariantDefinitions] = useState<VariantDefinition[]>(initialDefinitions);
 
-  const initialRows: VariantRow[] = isEdit ? [
-    { id: 'row-1', values: { '颜色': '黑色', '尺寸': 'S' }, price: '199', cost: '100', weight: '0.5', stock: '100', sku: 'SKU001', image: 'https://picsum.photos/seed/1/200', note: '' },
-    { id: 'row-2', values: { '颜色': '黑色', '尺寸': 'M' }, price: '199', cost: '100', weight: '0.5', stock: '100', sku: 'SKU002', image: 'https://picsum.photos/seed/2/200', note: '' },
-    { id: 'row-3', values: { '颜色': '白色', '尺寸': 'L' }, price: '209', cost: '110', weight: '0.6', stock: '50', sku: 'SKU003', image: 'https://picsum.photos/seed/3/200', note: '' },
-  ] : [];
+  const initialRows: VariantRow[] = isEdit
+    ? [
+        {
+          id: 'row-1',
+          values: { 颜色: '黑色', 尺寸: 'S' },
+          price: '199',
+          cost: '100',
+          weight: '0.5',
+          sku: 'SKU001',
+          erpCode: 'ERP001',
+          image: 'https://picsum.photos/seed/1/200',
+          note: '',
+        },
+        {
+          id: 'row-2',
+          values: { 颜色: '黑色', 尺寸: 'M' },
+          price: '199',
+          cost: '100',
+          weight: '0.5',
+          sku: 'SKU002',
+          erpCode: 'ERP002',
+          image: 'https://picsum.photos/seed/2/200',
+          note: '',
+        },
+        {
+          id: 'row-3',
+          values: { 颜色: '白色', 尺寸: 'L' },
+          price: '209',
+          cost: '110',
+          weight: '0.6',
+          sku: 'SKU003',
+          erpCode: 'ERP003',
+          image: 'https://picsum.photos/seed/3/200',
+          note: '',
+        },
+      ]
+    : [];
 
   const [tableRows, setTableRows] = useState<VariantRow[]>(initialRows);
+  const [nameRequiredError, setNameRequiredError] = useState(false);
+  const [rowRequiredErrors, setRowRequiredErrors] = useState<Record<string, RequiredRowError>>({});
+  const [rowErpCodeLengthErrors, setRowErpCodeLengthErrors] = useState<Record<string, boolean>>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [isListed, setIsListed] = useState(initialData?.isListed || false);
@@ -121,6 +213,89 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
   const [freeShippingId, setFreeShippingId] = useState('');
   const [listingTimeFocused, setListingTimeFocused] = useState(false);
 
+  const [detailBlocks, setDetailBlocks] = useState<ProductDetailBlock[]>([]);
+  const [detailAddOpen, setDetailAddOpen] = useState(false);
+  const detailAddRef = useRef<HTMLDivElement>(null);
+  const [detailDragIndex, setDetailDragIndex] = useState<number | null>(null);
+  const [multiLabelSeq, setMultiLabelSeq] = useState(1);
+  const [imageLabelSeq, setImageLabelSeq] = useState(1);
+  const detailFileInputRef = useRef<HTMLInputElement>(null);
+  const detailImageTargetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!detailAddOpen) return;
+    const close = (e: MouseEvent) => {
+      if (detailAddRef.current && !detailAddRef.current.contains(e.target as Node)) {
+        setDetailAddOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [detailAddOpen]);
+
+  const addProductDetailBlock = (kind: 'multi' | 'image') => {
+    const id = `pdf-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    if (kind === 'multi') {
+      setDetailBlocks((prev) => [
+        ...prev,
+        {
+          id,
+          kind: 'multi',
+          label: `多行文本${multiLabelSeq}`,
+          value: '',
+        },
+      ]);
+      setMultiLabelSeq((n) => n + 1);
+    } else {
+      setDetailBlocks((prev) => [
+        ...prev,
+        { id, kind: 'image', label: `图片${imageLabelSeq}`, value: '' },
+      ]);
+      setImageLabelSeq((n) => n + 1);
+    }
+    setDetailAddOpen(false);
+  };
+
+  const updateDetailBlock = (
+    id: string,
+    patch: Partial<Pick<ProductDetailBlock, 'label' | 'value'>>
+  ) => {
+    setDetailBlocks((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  };
+
+  const removeDetailBlock = (id: string) => {
+    setDetailBlocks((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const reorderDetailBlocks = (from: number, to: number) => {
+    setDetailBlocks((prev) => {
+      if (to < 0 || to >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  };
+
+  const openDetailImagePicker = (blockId: string) => {
+    detailImageTargetIdRef.current = blockId;
+    detailFileInputRef.current?.click();
+  };
+
+  const onDetailImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = detailImageTargetIdRef.current;
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/') || !targetId) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      updateDetailBlock(targetId, { value: dataUrl });
+    };
+    reader.readAsDataURL(file);
+    detailImageTargetIdRef.current = null;
+  };
+
   useEffect(() => {
     if (!serviceMenuOpen) return;
     const close = (e: MouseEvent) => {
@@ -132,12 +307,8 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
     return () => document.removeEventListener('mousedown', close);
   }, [serviceMenuOpen]);
 
-  // Inventory settings state
-  const [trackInventory, setTrackInventory] = useState(false);
-  const [inventoryRule, setInventoryRule] = useState('auto-off'); // auto-off, no-buy, allow-buy
-
   const handleUpdateVariants = (definitions: VariantDefinition[]) => {
-    setVariantDefinitions(definitions);
+    setVariantDefinitions(definitions.map((d) => normalizeVariantDefinition(d)));
     
     // Generate Cartesian product rows
     const combinations = cartesianProduct(definitions);
@@ -147,12 +318,14 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
       price: '',
       cost: '',
       weight: '',
-      stock: '',
       sku: '',
+      erpCode: '',
       note: '',
     }));
     
     setTableRows(newRows);
+    setRowRequiredErrors({});
+    setRowErpCodeLengthErrors({});
     setSelectedIds([]);
     setIsModalOpen(false);
   };
@@ -171,19 +344,24 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
     );
   };
 
-  const handleBatchConfirm = (price: string, cost: string, image?: string, appSettings?: AppSettings) => {
-    setTableRows(prev => prev.map(row => {
-      if (selectedIds.includes(row.id)) {
+  const handleBatchConfirm = (
+    price: string,
+    cost: string,
+    image?: string,
+    appSettings?: AppSettings
+  ) => {
+    setTableRows((prev) =>
+      prev.map((row) => {
+        if (!selectedIds.includes(row.id)) return row;
         return {
           ...row,
           price: price !== '' ? price : row.price,
           cost: cost !== '' ? cost : row.cost,
           image: image !== undefined ? image : row.image,
-          appSettings: appSettings !== undefined ? appSettings : row.appSettings
+          appSettings: appSettings !== undefined ? appSettings : row.appSettings,
         };
-      }
-      return row;
-    }));
+      })
+    );
     setIsBatchModalOpen(false);
     setSelectedIds([]);
   };
@@ -191,10 +369,47 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
   const removeRow = (id: string) => {
     setTableRows(prev => prev.filter(row => row.id !== id));
     setSelectedIds(prev => prev.filter(i => i !== id));
+    setRowRequiredErrors((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setRowErpCodeLengthErrors((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   };
 
-  const updateRowField = (id: string, field: keyof VariantRow, value: string) => {
-    setTableRows(prev => prev.map(row => row.id === id ? { ...row, [field]: value } : row));
+  const updateRowField = (id: string, field: VariantRowTextField, value: string) => {
+    const normalizedValue = field === 'erpCode' ? value.slice(0, 50) : value;
+    setTableRows((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: normalizedValue } : row)));
+    if (field === 'erpCode') {
+      setRowErpCodeLengthErrors((prev) => {
+        if (value.length > 50) return { ...prev, [id]: true };
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+    if (field === 'price') {
+      setRowRequiredErrors((prev) => {
+        const current = prev[id];
+        if (!current) return prev;
+        const isFilled = normalizedValue.trim().length > 0;
+        if (!isFilled) return prev;
+        const nextForRow: RequiredRowError = { ...current, price: false };
+        if (!nextForRow.price) {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        }
+        return { ...prev, [id]: nextForRow };
+      });
+    }
   };
 
   const updateRowAppSettings = (id: string, settings: AppSettings | undefined) => {
@@ -221,6 +436,20 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
     modalRow?.image || 'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?q=80&w=800&auto=format&fit=crop';
 
   const handleSaveClick = () => {
+    const nameMissing = !productName.trim();
+    const nextRowRequiredErrors: Record<string, RequiredRowError> = {};
+    for (const row of tableRows) {
+      const rowError: RequiredRowError = {};
+      if (!row.price.trim()) rowError.price = true;
+      if (rowError.price) nextRowRequiredErrors[row.id] = rowError;
+    }
+    setNameRequiredError(nameMissing);
+    setRowRequiredErrors(nextRowRequiredErrors);
+    if (nameMissing || Object.keys(nextRowRequiredErrors).length > 0) {
+      // showToast('请完善必填项');
+      return;
+    }
+
     if (isDerivative && creationTool === 'same' && !sameToolRegionConfirmed) {
       showToast('请确认定制区域');
       return;
@@ -303,25 +532,196 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
                   <span className="text-red-500 mr-1">*</span>商品名称
                 </label>
                 <div className="relative">
-                  <input 
-                    type="text" 
+                  <input
+                    type="text"
                     value={productName}
-                    onChange={(e) => setProductName(e.target.value)}
-                    className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 pr-16" 
+                    onChange={(e) => {
+                      const nextValue = e.target.value.slice(0, 250);
+                      setProductName(nextValue);
+                      if (nextValue.trim()) setNameRequiredError(false);
+                    }}
+                    className={`w-full border rounded px-3 py-2 text-sm focus:outline-none pr-16 ${
+                      nameRequiredError
+                        ? 'border-red-500 focus:border-red-500'
+                        : 'border-gray-300 focus:border-blue-400'
+                    }`}
                   />
-                  <span className="absolute right-3 top-2.5 text-xs text-gray-400">{productName.length} / 250</span>
+                  <span className="absolute right-3 top-2.5 text-xs text-gray-400">
+                    {productName.length} / 250
+                  </span>
                 </div>
+                {nameRequiredError && (
+                  <p className="text-xs text-red-500">请输入商品名称</p>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm text-gray-700">
                   <span className="text-red-500 mr-1">*</span>商品分类
                 </label>
-                <div className="flex items-center border border-gray-300 rounded px-3 py-2 text-sm text-gray-400 cursor-pointer justify-between">
-                  <span>请选择</span>
-                  <ChevronDown size={14} />
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={categoryLabel}
+                    onChange={(e) => setCategoryLabel(e.target.value)}
+                    placeholder="请选择或输入分类"
+                    className="w-full border border-gray-300 rounded px-3 py-2 pr-9 text-sm focus:outline-none focus:border-blue-400 text-gray-800 placeholder:text-gray-400"
+                  />
+                  <ChevronDown
+                    size={14}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                  />
                 </div>
               </div>
+            </div>
+          </section>
+
+          {/* 商品详情 */}
+          <section className="bg-white rounded-md shadow-sm p-6 border border-gray-100">
+            <input
+              ref={detailFileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={onDetailImageFile}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-[14px] font-semibold text-gray-800 flex items-center gap-2">
+                  <div className="w-1 h-4 bg-blue-500 rounded-full" />
+                  商品详情
+                </h2>
+                <div className="relative" ref={detailAddRef}>
+                  <button
+                    type="button"
+                    onClick={() => setDetailAddOpen((o) => !o)}
+                    className="px-3 py-1 text-xs font-medium border border-gray-300 rounded text-gray-700 bg-white hover:border-[#1890ff] hover:text-[#1890ff] transition-colors"
+                  >
+                    新增
+                  </button>
+                  {detailAddOpen && (
+                    <div className="absolute left-0 top-full z-20 mt-1 w-40 rounded-md border border-gray-200 bg-white py-1 shadow-lg">
+                      <button
+                        type="button"
+                        onClick={() => addProductDetailBlock('multi')}
+                        className="w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                      >
+                        多行文本
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addProductDetailBlock('image')}
+                        className="w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50"
+                      >
+                        图片文件字段
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <button type="button" className="text-sm text-[#1890ff] hover:underline">
+                新增元字段
+              </button>
+            </div>
+
+            <div className="border-t border-gray-100 pt-6">
+              <h3 className="text-sm font-semibold text-gray-800 mb-3">商品介绍</h3>
+              {detailBlocks.length === 0 ? (
+                <div className="min-h-[120px] rounded border border-gray-200 bg-white" />
+              ) : (
+                <div className="space-y-3">
+                  {detailBlocks.map((f, index) => (
+                    <div
+                      key={f.id}
+                      draggable
+                      onDragStart={() => setDetailDragIndex(index)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                      }}
+                      onDrop={() => {
+                        if (detailDragIndex === null || detailDragIndex === index) {
+                          setDetailDragIndex(null);
+                          return;
+                        }
+                        reorderDetailBlocks(detailDragIndex, index);
+                        setDetailDragIndex(null);
+                      }}
+                      onDragEnd={() => setDetailDragIndex(null)}
+                      className="flex gap-3 rounded-lg border border-gray-200 bg-white p-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <input
+                          type="text"
+                          value={f.label}
+                          onChange={(e) => updateDetailBlock(f.id, { label: e.target.value })}
+                          className="w-full border-0 border-b border-transparent px-0 py-0.5 text-sm font-medium text-gray-800 placeholder:text-gray-400 focus:border-b focus:border-[#1890ff] focus:outline-none bg-transparent"
+                          placeholder="字段标题"
+                        />
+                        {f.kind === 'multi' ? (
+                          <div className="relative">
+                            <textarea
+                              value={f.value}
+                              onChange={(e) => updateDetailBlock(f.id, { value: e.target.value })}
+                              rows={6}
+                              maxLength={5000}
+                              className="w-full resize-y border border-gray-200 rounded px-3 py-2 pb-7 text-sm focus:outline-none focus:border-blue-400 min-h-[120px]"
+                              placeholder="请输入内容"
+                            />
+                            <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-gray-400">
+                              {f.value.length} / 5000
+                            </span>
+                          </div>
+                        ) : f.value ? (
+                          <div className="space-y-2">
+                            <div className="relative inline-block max-w-full">
+                              <img
+                                src={f.value}
+                                alt=""
+                                className="max-h-48 max-w-full rounded-lg border border-gray-200 object-contain"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => updateDetailBlock(f.id, { value: '' })}
+                                className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full bg-gray-800 text-white text-xs hover:bg-gray-700"
+                                aria-label="清除图片"
+                              >
+                                ×
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openDetailImagePicker(f.id)}
+                              className="text-sm text-[#1890ff] hover:underline"
+                            >
+                              更换图片
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openDetailImagePicker(f.id)}
+                            className="flex w-full max-w-[200px] flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[#1890ff] bg-[#fafafa] py-8 text-sm text-[#1890ff] hover:bg-blue-50/80"
+                          >
+                            <Plus className="h-8 w-8" strokeWidth={1.5} />
+                            <span>添加图片</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 flex-col items-center justify-center gap-2 border-l border-gray-100 pl-3">
+                        <button
+                          type="button"
+                          onClick={() => removeDetailBlock(f.id)}
+                          className="text-sm text-[#1890ff] hover:underline"
+                        >
+                          删除
+                        </button>
+                        <GripVertical className="w-5 h-5 cursor-grab text-gray-300 active:cursor-grabbing" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
 
@@ -496,33 +896,6 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
                     />
                     <span className="text-sm text-gray-700">需要款式备注</span>
                   </label>
-                  
-                  {/* Stock Tracking Option */}
-                  <div className="flex items-center gap-3 bg-gray-50 px-3 py-1.5 rounded-md border border-gray-200">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={trackInventory}
-                        onChange={(e) => setTrackInventory(e.target.checked)}
-                        className="w-4 h-4 text-blue-500 rounded border-gray-300 focus:ring-0" 
-                      />
-                      <span className="text-sm text-gray-700 font-medium">需要跟踪库存</span>
-                    </label>
-                    
-                    {trackInventory && (
-                      <div className="flex items-center gap-2 animate-in slide-in-from-left-2 duration-200">
-                        <select 
-                          value={inventoryRule}
-                          onChange={(e) => setInventoryRule(e.target.value)}
-                          className="text-xs border border-gray-300 rounded px-2 py-1 outline-none bg-white focus:border-blue-400"
-                        >
-                          <option value="auto-off">库存为0自动下架</option>
-                          <option value="no-buy">库存为0不允许购买</option>
-                          <option value="allow-buy">库存为0允许购买</option>
-                        </select>
-                      </div>
-                    )}
-                  </div>
                 </div>
               </div>
               
@@ -584,9 +957,12 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
                           </div>
                         </th>
                       )}
-                      <th className="px-4 py-3">{isDerivative ? '售价(円)' : '售价($)'}</th>
-                      <th className="px-4 py-3">{isDerivative ? '采购价(円)' : '采购价($)'}</th>
-                      <th className="px-4 py-3 font-semibold text-gray-800">库存</th>
+                      <th className="px-4 py-3">
+                        <div className="font-medium text-gray-800">售价</div>
+                        <div className="text-[11px] text-gray-500 font-normal">($)</div>
+                      </th>
+                      <th className="px-4 py-3">采购价</th>
+                      <th className="px-4 py-3">商品编码</th>
                       <th className="px-4 py-3">sku</th>
                     </tr>
                   </thead>
@@ -681,12 +1057,25 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
                             </td>
                           )}
                           <td className="px-4 py-4">
-                            <input 
-                              type="text" 
-                              value={row.price}
-                              onChange={(e) => updateRowField(row.id, 'price', e.target.value)}
-                              className="w-20 border border-gray-300 rounded px-2 py-1.5 text-sm outline-none focus:border-blue-400" 
-                            />
+                            <div className="relative">
+                              {/* <span className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">
+                                $
+                              </span> */}
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={row.price}
+                                onChange={(e) => updateRowField(row.id, 'price', e.target.value)}
+                                className={`w-24 border rounded pl-5 pr-2 py-1.5 text-sm outline-none ${
+                                  rowRequiredErrors[row.id]?.price
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-gray-300 focus:border-blue-400'
+                                }`}
+                              />
+                            </div>
+                            {rowRequiredErrors[row.id]?.price && (
+                              <p className="mt-1 text-xs text-red-500">请输入商品售价</p>
+                            )}
                           </td>
                           <td className="px-4 py-4">
                             <input 
@@ -696,29 +1085,28 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
                               className="w-20 border border-gray-300 rounded px-2 py-1.5 text-sm outline-none focus:border-blue-400" 
                             />
                           </td>
-                          {/* Stock Column */}
                           <td className="px-4 py-4">
-                            <input 
-                              type="number" 
-                              min="1"
-                              step="1"
-                              value={row.stock}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val === '' || parseInt(val) > 0) {
-                                  updateRowField(row.id, 'stock', val);
-                                }
-                              }}
-                              placeholder="0"
-                              className="w-20 border border-gray-300 rounded px-2 py-1.5 text-sm outline-none focus:border-blue-400 font-medium" 
+                            <input
+                              type="text"
+                              value={row.erpCode}
+                              onChange={(e) => updateRowField(row.id, 'erpCode', e.target.value)}
+                              className={`w-full min-w-[120px] bg-white rounded px-2 py-1.5 text-sm outline-none border ${
+                                rowErpCodeLengthErrors[row.id]
+                                  ? 'border-red-500 focus:border-red-500'
+                                  : 'border-gray-200 focus:border-blue-400'
+                              }`}
                             />
+                            {rowErpCodeLengthErrors[row.id] ? (
+                              <p className="mt-1 text-xs text-red-500">商品编码最长字符数为50个字符</p>
+                            ) : null}
                           </td>
                           <td className="px-4 py-4">
-                            <input 
-                              type="text" 
+                            <input
+                              type="text"
                               value={row.sku}
-                              onChange={(e) => updateRowField(row.id, 'sku', e.target.value)}
-                              className="w-full min-w-[120px] border border-gray-200 bg-white rounded px-2 py-1.5 text-sm outline-none focus:border-blue-400" 
+                              disabled
+                              readOnly
+                              className="w-full min-w-[120px] bg-gray-50 text-gray-500 rounded px-2 py-1.5 text-sm outline-none border border-gray-200 cursor-not-allowed"
                             />
                           </td>
                         </tr>
@@ -902,8 +1290,8 @@ const CreateProduct: React.FC<CreateProductProps> = ({ onBack, initialData, prod
 
       {/* Batch Edit Modal */}
       {isBatchModalOpen && (
-        <BatchEditModal 
-          onClose={() => setIsBatchModalOpen(false)} 
+        <BatchEditModal
+          onClose={() => setIsBatchModalOpen(false)}
           onConfirm={handleBatchConfirm}
         />
       )}

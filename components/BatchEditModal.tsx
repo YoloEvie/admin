@@ -3,10 +3,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Plus, ChevronDown, Move, Maximize2, Trash2, AlertCircle } from 'lucide-react';
 import type { AppSettings } from '../types';
 import ImageGalleryModal from './ImageGalleryModal';
-
 interface BatchEditModalProps {
   onClose: () => void;
-  onConfirm: (price: string, cost: string, image?: string, appSettings?: AppSettings) => void;
+  onConfirm: (
+    price: string,
+    cost: string,
+    image?: string,
+    appSettings?: AppSettings
+  ) => void;
 }
 
 const APPS = [
@@ -159,18 +163,20 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ onClose, onConfirm }) =
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-8 scrollbar-hide">
           <div className="space-y-4">
-            <h4 className="text-sm font-semibold text-gray-800">售价修改</h4>
+            <h4 className="text-sm font-semibold text-gray-800">售价修改（批量）</h4>
+            <p className="text-xs text-gray-500">单位为美元（$）。留空则不覆盖已选款式的原售价。</p>
             <div className="flex items-center gap-4">
-              <span className="text-sm text-gray-500 w-20">新的价格</span>
+              <span className="text-sm text-gray-500 w-20 shrink-0">新的售价</span>
               <div className="relative flex-1">
-                <input 
-                  type="text" 
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">$</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                   placeholder="请输入"
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400"
+                  className="w-full border border-gray-300 rounded pl-8 pr-3 py-2 text-sm focus:outline-none focus:border-blue-400"
                 />
-                <span className="absolute right-3 top-2.5 text-xs text-gray-400">JPY</span>
               </div>
             </div>
           </div>
@@ -180,14 +186,13 @@ const BatchEditModal: React.FC<BatchEditModalProps> = ({ onClose, onConfirm }) =
             <div className="flex items-center gap-4">
               <span className="text-sm text-gray-500 w-20">新的价格</span>
               <div className="relative flex-1">
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={cost}
                   onChange={(e) => setCost(e.target.value)}
                   placeholder="请输入"
                   className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400"
                 />
-                <span className="absolute right-3 top-2.5 text-xs text-gray-400">JPY</span>
               </div>
             </div>
           </div>

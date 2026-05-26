@@ -6,9 +6,18 @@ import ProductManagement from './components/ProductManagement';
 import CreateProduct from './components/CreateProduct';
 import InventoryList from './components/InventoryList';
 import CashierConfig from './components/CashierConfig';
+import ProductSettings from './components/ProductSettings';
+import MetafieldManagement from './components/MetafieldManagement';
 import { Product } from './types';
 
-export type ViewType = 'list' | 'create' | 'inventory' | 'edit' | 'cashier';
+export type ViewType =
+  | 'list'
+  | 'create'
+  | 'inventory'
+  | 'edit'
+  | 'cashier'
+  | 'productSettings'
+  | 'metafields';
 
 const App: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -30,8 +39,8 @@ const App: React.FC = () => {
   return (
     <div className="flex h-screen w-full bg-[#f0f2f5] overflow-hidden">
       {/* Sidebar */}
-      <Sidebar 
-        collapsed={collapsed} 
+      <Sidebar
+        collapsed={collapsed}
         activeView={view === 'edit' ? 'create' : view}
         onNavigate={(newView) => setView(newView)}
       />
@@ -58,6 +67,16 @@ const App: React.FC = () => {
             <InventoryList />
           )}
           {view === 'cashier' && <CashierConfig />}
+          {view === 'productSettings' && (
+            <ProductSettings
+              onNavigate={(dest) => {
+                if (dest === 'metafields') setView('metafields');
+              }}
+            />
+          )}
+          {view === 'metafields' && (
+            <MetafieldManagement onBack={() => setView('productSettings')} />
+          )}
         </main>
       </div>
     </div>

@@ -67,7 +67,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, activeView, onNavigate }) 
         { id: 'p-category', title: '商品分类' },
         { id: 'p-eval', title: '商品评价' },
         { id: 'p-report', title: '评价举报管理' },
-        { id: 'p-settings', title: '商品设置' },
+        { id: 'p-settings', title: '商品设置', view: 'productSettings' },
         { id: 'p-collection', title: '商品合集' },
       ],
     },
@@ -127,7 +127,8 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, activeView, onNavigate }) 
                       onClick={() => child.view && onNavigate(child.view)}
                       className={`pl-12 pr-4 py-2.5 cursor-pointer text-[13px] hover:text-white transition-colors ${
                         child.view === activeView ||
-                        (child.view === 'list' && (activeView === 'create' || activeView === 'edit'))
+                        (child.view === 'list' && (activeView === 'create' || activeView === 'edit')) ||
+                        (child.view === 'productSettings' && activeView === 'metafields')
                           ? 'bg-[#1890ff] text-white'
                           : 'hover:bg-gray-800'
                       }`}
